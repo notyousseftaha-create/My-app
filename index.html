@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Reward Pro - Connected</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --emerald: #2ecc71; --navy: #1a2a3a; --gold: #f1c40f; --white: #ffffff; }
+        body { font-family: 'Cairo', sans-serif; background: #f4f7f6; margin: 0; padding-bottom: 90px; }
+        .page { display: none; padding: 20px; animation: fadeIn 0.4s; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .balance-card { background: var(--navy); border-radius: 20px; padding: 25px; color: white; text-align: center; margin-bottom: 20px; }
+        .pts-num { font-size: 2.5rem; color: var(--emerald); font-weight: bold; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .card { background: white; padding: 15px; border-radius: 15px; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .main-btn { background: var(--emerald); color: white; border: none; padding: 12px; border-radius: 10px; width: 100%; font-weight: bold; cursor: pointer; }
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; height: 70px; background: white; display: flex; justify-content: space-around; align-items: center; box-shadow: 0 -5px 15px rgba(0,0,0,0.1); }
+        .nav-item { color: #bdc3c7; text-align: center; font-size: 0.8rem; cursor: pointer; }
+        .nav-item.active { color: var(--emerald); }
+        #loading-screen { position: fixed; inset: 0; background: var(--navy); color: white; display: flex; align-items: center; justify-content: center; z-index: 10000; }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">جاري الاتصال بالسيرفر...</div>
+
+    <div id="page-home" class="page active">
+        <div class="balance-card">
+            <div class="pts-num" id="pts-display">0</div>
+            <p>نقاطك الحالية</p>
+        </div>
+        <div class="grid">
+            <div class="card" onclick="addPoints(100)"><i class="fas fa-video fa-2x"></i><p>فيديو سريع</p><b>+100</b></div>
+            <div class="card" onclick="addPoints(500)"><i class="fas fa-tasks fa-2x"></i><p>مهمة كبرى</p><b>+500</b></div>
+        </div>
+    </div>
+
+    <div id="page-shop" class="page">
+        <h3>شحن الجواهر والجوائز</h3>
+        <div class="grid">
+            <div class="card" onclick="redeem('Free Fire 100💎', 1500)">FF 100💎<br>1500 pt</div>
+            <div class="card" onclick="redeem('PayPal $5', 5000)">PayPal $5<br>5000 pt</div>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <div class="nav-item active" onclick="showPage('page-home', this)"><i class="fas fa-home"></i><br>الرئيسية</div>
+        <div class="nav-item" onclick="showPage('page-shop', this)"><i class="fas fa-shopping-cart"></i><br>المتجر</div>
+    </nav>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        // إعداداتك التي استخرجناها
+        const firebaseConfig = {
+            apiKey: "AIzaSyDofVNjIT82IRim_rUcHM2s-x2j_fxD5kg",
+            authDomain: "myrewardapp-59afd.firebaseapp.com",
+            projectId: "myrewardapp-59afd",
+            storageBucket: "myrewardapp-59afd.firebasestorage.app",
+            messagingSenderId: "528630686147",
+            appId: "1:528630686147:web:0b66df3f166ee2d7091d76"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        let userPoints = 0;
+
+        // الدخول التلقائي
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                const userRef = doc(db, "users", user.uid);
+                const userSnap = await getDoc(userRef);
+                
+                if (userSnap.exists()) {
+                    userPoints = userSnap.data().points;
+                } else {
+                    await setDoc(userRef, { points: 0, createdAt: new Date() });
+                }
+                updateUI();
+                document.getElementById('loading-screen').style.display = 'none';
+            } else {
+                signInAnonymously(auth);
+            }
+        });
+
+        // تحديث الواجهة
+        window.updateUI = function() {
+            document.getElementById('pts-display').innerText = userPoints.toLocaleString();
+        }
+
+        // إضافة نقاط وحفظها في السيرفر
+        window.addPoints = async function(amount) {
+            userPoints += amount;
+            updateUI();
+            const userRef = doc(db, "users", auth.currentUser.uid);
+            await updateDoc(userRef, { points: userPoints });
+        }
+
+        // نظام السحب وإرسال الطلب للمدير
+        window.redeem = async function(item, cost) {
+            if (userPoints >= cost) {
+                const id = prompt("أدخل الـ ID الخاص بك أو الإيميل:");
+                if (id) {
+                    userPoints -= cost;
+                    updateUI();
+                    
+                    // إرسال الطلب لجدول السحوبات في Firebase
+                    await addDoc(collection(db, "withdrawals"), {
+                        userId: auth.currentUser.uid,
+                        item: item,
+                        playerInfo: id,
+                        status: "Pending",
+                        date: new Date()
+                    });
+                    
+                    const userRef = doc(db, "users", auth.currentUser.uid);
+                    await updateDoc(userRef, { points: userPoints });
+                    alert("تم إرسال طلبك! سيتم الشحن خلال 24 ساعة.");
+                }
+            } else {
+                alert("نقاطك لا تكفي!");
+            }
+        }
+
+        window.showPage = function(id, el) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            el.classList.add('active');
+        }
+    </script>
+</body>
+</html>
